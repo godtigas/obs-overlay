@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<!--
+  ============================================================
+  TAYDODRILL — OBS OVERLAY
+  ============================================================
+  COMO USAR NO OBS:
+  1. Adiciona uma "Browser Source" (Fonte de Navegador).
+  2. Marca "Local file" e escolhe este ficheiro .html
+     (ou hospeda-o e usa o URL).
+  3. Largura: 1920  Altura: 1080  (mesmo tamanho do teu canvas).
+  4. Deixa "Shutdown source when not visible" DESLIGADO.
+  5. Coloca esta fonte por CIMA da tua captura do jogo/site —
+     o centro do overlay é transparente de propósito, para a
+     tua captura aparecer por baixo.
+
+  PARA EDITAR OS DADOS (nome, texto, timer, ticker, toggle, etc.):
+  Vai à secção "CONFIG" no <script> lá em baixo e muda os valores.
+
+  CHAT DA TWITCH:
+  O chat agora é um ficheiro À PARTE — taydodrill_chat.html — para poderes
+  mover e redimensionar livremente no OBS, independente desta barra do topo.
+  Adiciona-o como uma SEGUNDA Browser Source (ver instruções nesse ficheiro).
+
+  CONFIGURAÇÃO REMOTA (mudar definições à distância, sem reenviar o ficheiro):
+  1. Vai a https://gist.github.com/, cria um Gist novo (pode ser "secret").
+  2. Nome do ficheiro: config.json — conteúdo, por exemplo:
+     {
+       "logo": "TAYDODRILL",
+       "gambleText": "BE GAMBLE AWARE +18",
+       "toggleLeftLabel": "WAGER",
+       "toggleRightLabel": "RAW"
+     }
+  3. Guarda o Gist. Clica no botão "Raw" do ficheiro e copia o URL
+     (algo como: https://gist.githubusercontent.com/teu-user/ID/raw/config.json).
+  4. Cola esse URL em CONFIG.remoteConfigUrl, lá em baixo no <script>.
+  5. Sempre que editares e guardares esse Gist, todos os overlays que tenham
+     este URL configurado vão buscar os novos valores automaticamente
+     (a cada 5 minutos, ou ao abrir a fonte de novo). Não precisas de
+     reenviar o .html a ninguém outra vez.
+  ============================================================
+-->
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<title>TaydoDrill Overlay</title>
+<style>
+  :root{--t:#fff;--d:rgba(255,255,255,.64);--f:rgba(255,255,255,.36);--line:rgba(255,255,255,.08);--up:#4ade80;--down:#fb7185;--glass:rgba(12,15,21,.58)}
+  html,body{margin:0;padding:0;width:1920px;height:1080px;overflow:hidden;font-family:'Inter','Segoe UI',system-ui,Arial,sans-serif;color:var(--t);-webkit-font-smoothing:antialiased;background:#0d1117}
+  *{box-sizing:border-box}
+  #stage{position:relative;width:1920px;height:1080px;overflow:hidden;background:#0d1117}
+  #stage::before{content:"";position:absolute;inset:-20%;
+    background:radial-gradient(40% 50% at 20% 20%,rgba(29,209,161,.16),transparent 70%),
+               radial-gradient(40% 50% at 80% 80%,rgba(72,219,251,.14),transparent 70%),
+               radial-gradient(30% 40% at 60% 30%,rgba(254,202,87,.07),transparent 70%);
+    animation:drift 30s ease-in-out infinite alternate}
+  @keyframes drift{from{transform:translate(-3%,-2%)}to{transform:translate(3%,2%)}}
+
+  #hud{position:absolute;top:18px;left:24px;right:24px;height:54px;display:flex;align-items:center;gap:10px;z-index:1}
+  .island{height:54px;display:flex;align-items:center;padding:0 20px;background:var(--glass);
+    -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
+    border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+  .island.grow{flex:1;min-width:0;padding:0 6px}
+  .logo{height:26px;width:auto;display:block}
+  .sep{width:1px;height:24px;background:var(--line);margin:0 18px;flex-shrink:0}
+  .stack{display:flex;flex-direction:column;justify-content:center;line-height:1.1}
+  #cfg-clock{font-size:17px;font-weight:600;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+  #cfg-date{font-size:10px;font-weight:600;letter-spacing:.18em;color:var(--f);margin-top:3px}
+  .live{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500;color:var(--d);letter-spacing:.04em;font-variant-numeric:tabular-nums}
+  .lbl{font-size:10px;font-weight:700;letter-spacing:.18em;color:var(--down)}
+  .dot-red{width:7px;height:7px;border-radius:50%;background:var(--down);box-shadow:0 0 0 3px rgba(251,113,133,.18);animation:pulse 2s ease-in-out infinite}
+  @keyframes pulse{50%{opacity:.4}}
+
+  /* ---------- CRYPTO TICKER ---------- */
+  #crypto-ticker{position:relative;flex:1;height:100%;overflow:hidden;
+    -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 40px,#000 calc(100% - 40px),transparent 100%);
+    mask-image:linear-gradient(90deg,transparent 0,#000 40px,#000 calc(100% - 40px),transparent 100%)}
+  #crypto-track{position:absolute;top:0;left:0;height:100%;display:flex;align-items:center;width:max-content;animation:crypto-scroll linear infinite;will-change:transform}
+  @keyframes crypto-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+  .crypto-pill{display:flex;align-items:center;gap:10px;padding:0 22px;height:20px;border-right:1px solid var(--line);font-size:13px;white-space:nowrap;flex-shrink:0;font-variant-numeric:tabular-nums}
+  .crypto-symbol{font-weight:700;letter-spacing:.06em}
+  .crypto-price{color:var(--d);font-weight:500}
+  .crypto-change{font-size:11px;font-weight:700;padding:3px 7px;border-radius:6px}
+  .crypto-change.up{color:var(--up);background:rgba(74,222,128,.12)}
+  .crypto-change.down{color:var(--down);background:rgba(251,113,133,.12)}
+
+  /* ---------- TOGGLE (só um visível: WAGER ou RAW) ---------- */
+  #toggle-wrap{position:relative;display:flex;align-items:center;gap:9px;height:30px;padding:0 14px 0 12px;border-radius:9px;
+    background:rgba(255,255,255,.06);cursor:pointer;user-select:none;overflow:hidden;transition:background .25s ease,box-shadow .25s ease}
+  #toggle-wrap.on{background:rgba(251,113,133,.14);box-shadow:inset 0 0 0 1px rgba(251,113,133,.35)}
+  #toggle-wrap.off{background:rgba(74,222,128,.14);box-shadow:inset 0 0 0 1px rgba(74,222,128,.35)}
+  .tdot{width:7px;height:7px;border-radius:50%;background:var(--up);flex-shrink:0;transition:background .25s ease}
+  #toggle-wrap.on .tdot{background:var(--down)}
+  .tlabels{position:relative;width:64px;height:16px}
+  .toggle-label{position:absolute;left:0;top:0;line-height:16px;font-size:12px;font-weight:700;letter-spacing:.16em;color:#fff;
+    opacity:0;transition:transform .3s ease,opacity .3s ease}
+  #toggle-wrap.on .toggle-label.left,#toggle-wrap.off .toggle-label.right{opacity:1;transform:none}
+  #toggle-wrap.on .toggle-label.right{transform:translateY(100%)}
+  #toggle-wrap.off .toggle-label.left{transform:translateY(-100%)}
+
+  /* ---------- LOGO DA MARCA (sponsor) ---------- */
+  .island.brand{padding:0 22px;min-width:200px;justify-content:center}
+  #cfg-brand{height:34px;width:auto;max-width:280px;display:none}
+  .brand-ph{height:30px;width:160px;border:1.5px dashed rgba(255,255,255,.18);border-radius:8px;display:flex;align-items:center;justify-content:center;
+    font-size:10px;font-weight:700;letter-spacing:.2em;color:var(--f)}
+  .island.brand.has-logo .brand-ph{display:none}
+  .island.brand.has-logo #cfg-brand{display:block}
+
+  .age{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;border:1.5px solid rgba(255,255,255,.5);font-size:11px;font-weight:800;flex-shrink:0}
+  .gamble{font-size:10px;font-weight:700;letter-spacing:.18em;color:var(--f);margin-left:10px;white-space:nowrap}
+</style>
+<style>
+  /* ===== NATAL — base ===== */
+  #snow{position:absolute;left:0;top:0;width:1920px;height:1080px;pointer-events:none;z-index:0}
+  #hud{z-index:2}
+  .island{position:relative}
+  .island::before{content:"";position:absolute;top:-4px;left:16px;right:16px;height:8px;background:var(--snow,#f5f9ff);
+    border-radius:12px 12px 8px 8px;box-shadow:0 2px 3px rgba(0,0,0,.25);pointer-events:none}
+  .island::after{content:"";position:absolute;top:2px;left:36px;width:6px;height:6px;background:var(--snow,#f5f9ff);border-radius:0 0 5px 5px;
+    box-shadow:44px -1px 0 -1px var(--snow,#f5f9ff),106px 0 0 0 var(--snow,#f5f9ff);pointer-events:none}
+  .xmas{display:flex;align-items:center;gap:8px;white-space:nowrap}
+  .xi{display:flex;color:#f87171}
+  .xl{font-size:10px;font-weight:700;letter-spacing:.18em;color:var(--f)}
+  .xv{font-size:14px;font-weight:600;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+  .lights{display:none}
+  #cfg-brand{height:30px}
+
+  /* ===== VARIAÇÃO NATAL_V2: VERMELHO & DOURADO — clássico, quente ===== */
+  :root{--glass:rgba(64,10,18,.62);--line:rgba(255,215,140,.16);--f:rgba(255,236,200,.5);--d:rgba(255,236,200,.75);--snow:#fff8ec}
+  html,body,#stage{background:#14070a}
+  #stage::before{background:radial-gradient(40% 50% at 20% 20%,rgba(185,28,28,.38),transparent 70%),
+    radial-gradient(40% 50% at 85% 80%,rgba(21,128,61,.26),transparent 70%),
+    radial-gradient(30% 40% at 60% 20%,rgba(234,179,8,.12),transparent 70%)}
+  .island{border-color:rgba(255,215,140,.22);box-shadow:0 8px 24px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,230,170,.12)}
+  #cfg-clock,.xi,.xv{color:#fcd34d}
+  .age{border-color:rgba(252,211,77,.6);color:#fcd34d}
+  .brand-ph{border-color:rgba(252,211,77,.3);color:rgba(252,211,77,.6)}
+</style>
+<style>
+  /* sem neve em cima dos blocos */
+  .island::before,.island::after{display:none}
+  /* logo SpartiBet */
+  #cfg-brand{height:34px;max-width:300px}
+  .island.brand{min-width:220px}
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <canvas id="snow"></canvas>
+
+  <!-- TOP BAR -->
+  <div id="hud">
+    <div class="island">
+      <img class="logo" id="cfg-logo" src="taydodrill_logo_oscolderst.png" alt="OSCOLDERST">
+      <div class="sep"></div>
+      <div class="stack"><span id="cfg-clock"></span><span id="cfg-date"></span></div>
+      <div class="sep"></div>
+      <div class="live"><span class="dot-red"></span><span class="lbl">LIVE</span><span id="cfg-sessiontimer">00:00:00</span></div>
+      <div class="sep" id="xmas-sep"></div>
+      <div class="xmas" id="xmas"><span class="xi"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 4l3 3 3-3M9 20l3-3 3 3"/></svg></span><span class="xl" id="xmas-l"></span><span class="xv" id="xmas-v"></span></div>
+    </div>
+
+    <div class="island grow">
+      <div id="crypto-ticker"><div id="crypto-track"></div></div>
+    </div>
+
+    <!-- ESPAÇO PARA O LOGO DA MARCA: define CONFIG.brandLogo lá em baixo -->
+    <div class="island brand" id="brand-island">
+      <img id="cfg-brand" alt="">
+      <div class="brand-ph">LOGO</div>
+    </div>
+
+    <div class="island">
+      <div id="toggle-wrap" title="Clica para trocar WAGER / RAW">
+        <span class="tdot"></span>
+        <span class="tlabels">
+          <span class="toggle-label left" id="cfg-toggle-left"></span>
+          <span class="toggle-label right" id="cfg-toggle-right"></span>
+        </span>
+      </div>
+      <div class="sep"></div>
+      <div class="age">18+</div>
+      <div class="gamble" id="cfg-gamble">GAMBLE AWARE</div>
+    </div>
+    <div class="lights" id="lights"></div>
+  </div>
+
+</div>
+
+<script>
+/* ============================================================
+   CONFIG — edita aqui os teus dados
+   ============================================================ */
+const CONFIG = {
+  logo: "OSCOLDERST",
+  gambleText: "GAMBLE AWARE",
+
+  // LOGO DA MARCA (sponsor): nome do ficheiro ou URL da imagem, ex. "taydodrill_logo_22bet.png".
+  // Vazio ("") = mostra o espaço reservado "LOGO".
+  brandLogo: "logo-light-CF2UwOSX.png",
+
+  // NATAL
+  snow: true,                 // neve a cair (true/false)
+  snowCount: 110,              // quantidade de flocos
+  snowMaxSize: 2.8,            // tamanho máximo dos flocos
+  xmasCountdown: true,        // contagem para o Natal / Ano Novo
+  xmasLabel: "CHRISTMAS IN",
+  xmasMerry: "MERRY CHRISTMAS",   // aparece a 25 e 26 de dezembro
+  nyLabel: "{Y} IN",              // de 27 a 31 de dezembro
+  nyHappy: "HAPPY {Y}",           // de 1 a 6 de janeiro
+
+  sessionAutoStart: true,
+
+  cryptoSymbols: ["BTC","ETH","SOL","XRP","DOGE"],
+  cryptoRefreshMs: 30000,
+  cryptoLoopSeconds: 28,
+
+  toggleLeftLabel: "WAGER",
+  toggleRightLabel: "RAW",
+  toggleDefaultOn: false,
+
+  remoteConfigUrl: "",
+  remoteRefreshMs: 5 * 60 * 1000,
+
+  autoUpdateUrl: "https://raw.githubusercontent.com/godtigas/obs-overlay/main/taydodrill_overlay_natal_v2_spartibet.html",
+  autoUpdateCheckMs: 20 * 1000,
+};
+/* ============================================================ */
+
+function applyTextFields(){
+  document.getElementById('cfg-gamble').textContent = CONFIG.gambleText;
+  document.getElementById('cfg-toggle-left').textContent = CONFIG.toggleLeftLabel;
+  document.getElementById('cfg-toggle-right').textContent = CONFIG.toggleRightLabel;
+  const brandImg = document.getElementById('cfg-brand');
+  const brandIsland = document.getElementById('brand-island');
+  if (CONFIG.brandLogo) {
+    if (brandImg.getAttribute('src') !== CONFIG.brandLogo) brandImg.src = CONFIG.brandLogo;
+    brandIsland.classList.add('has-logo');
+  } else {
+    brandIsland.classList.remove('has-logo');
+  }
+}
+
+let toggleInitialized = false;
+function initToggle(){
+  const wrap = document.getElementById('toggle-wrap');
+  function applyState(on){
+    wrap.classList.toggle('on', on);
+    wrap.classList.toggle('off', !on);
+  }
+  if (!toggleInitialized) {
+    applyState(!!CONFIG.toggleDefaultOn);
+    wrap.addEventListener('click', () => applyState(!wrap.classList.contains('on')));
+    toggleInitialized = true;
+  }
+}
+
+let cryptoTickerStarted = false;
+function initCryptoTicker(){
+  if (cryptoTickerStarted) return;
+  cryptoTickerStarted = true;
+  const track = document.getElementById('crypto-track');
+  track.style.animationDuration = CONFIG.cryptoLoopSeconds + 's';
+
+  const pairs = CONFIG.cryptoSymbols.map(s => s + "USDT");
+  const url = "https://api.binance.com/api/v3/ticker/24hr?symbols=" +
+              encodeURIComponent(JSON.stringify(pairs));
+
+  function fmtPrice(v){
+    if (v >= 1000) return v.toLocaleString('en-US', {maximumFractionDigits:0});
+    if (v >= 1) return v.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+    return v.toLocaleString('en-US', {minimumFractionDigits:4, maximumFractionDigits:6});
+  }
+
+  function pillHTML(item){
+    const symbol = item.symbol.replace(/USDT$/, '');
+    const price = parseFloat(item.lastPrice);
+    const change = parseFloat(item.priceChangePercent) || 0;
+    const cls = change >= 0 ? 'up' : 'down';
+    const arrow = change >= 0 ? '▲' : '▼';
+    return '<div class="crypto-pill">' +
+      '<span class="crypto-symbol">' + symbol + '</span>' +
+      '<span class="crypto-price">$' + fmtPrice(price) + '</span>' +
+      '<span class="crypto-change ' + cls + '">' + arrow + ' ' + Math.abs(change).toFixed(2) + '%</span>' +
+      '</div>';
+  }
+
+  let loaded = false;
+  async function refresh(){
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const items = await res.json();
+      if (!Array.isArray(items) || items.length === 0) throw new Error('resposta vazia');
+      const order = CONFIG.cryptoSymbols;
+      items.sort((a,b) => order.indexOf(a.symbol.replace(/USDT$/,'')) - order.indexOf(b.symbol.replace(/USDT$/,'')));
+      const setHTML = items.map(pillHTML).join('');
+      track.innerHTML = setHTML + setHTML;
+      loaded = true;
+    } catch (e) {
+      console.error('crypto ticker error', e);
+      if (!loaded) {
+        track.innerHTML = '<div class="crypto-pill"><span class="crypto-price">a carregar cotações …</span></div>';
+        setTimeout(refresh, 8000);
+      }
+    }
+  }
+  refresh();
+  setInterval(refresh, CONFIG.cryptoRefreshMs);
+}
+
+async function loadRemoteConfig(){
+  if (!CONFIG.remoteConfigUrl) return false;
+  try {
+    const bust = CONFIG.remoteConfigUrl.includes('?') ? '&' : '?';
+    const res = await fetch(CONFIG.remoteConfigUrl + bust + 't=' + Date.now());
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const remote = await res.json();
+    Object.assign(CONFIG, remote);
+    return true;
+  } catch (e) {
+    console.error('remote config error', e);
+    return false;
+  }
+}
+
+async function init(){
+  await loadRemoteConfig();
+  applyTextFields();
+  initToggle();
+  initCryptoTicker();
+
+  if (CONFIG.remoteConfigUrl) {
+    setInterval(async () => {
+      const changed = await loadRemoteConfig();
+      if (changed) applyTextFields();
+    }, CONFIG.remoteRefreshMs);
+  }
+
+  initAutoUpdate();
+}
+init();
+
+async function hashText(text){
+  const enc = new TextEncoder().encode(text);
+  const buf = await crypto.subtle.digest('SHA-256', enc);
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
+}
+let lastFileHash = null;
+async function checkForFileUpdate(){
+  if (!CONFIG.autoUpdateUrl) return;
+  try {
+    const bust = CONFIG.autoUpdateUrl.includes('?') ? '&' : '?';
+    const res = await fetch(CONFIG.autoUpdateUrl + bust + 't=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const text = await res.text();
+    const hash = await hashText(text);
+    if (lastFileHash === null) {
+      lastFileHash = hash;
+      return;
+    }
+    if (hash !== lastFileHash) {
+      location.reload();
+    }
+  } catch (e) {
+    console.error('auto-update check error', e);
+  }
+}
+function initAutoUpdate(){
+  if (!CONFIG.autoUpdateUrl) return;
+  checkForFileUpdate();
+  setInterval(checkForFileUpdate, CONFIG.autoUpdateCheckMs);
+}
+
+function pad(n){ return n.toString().padStart(2,'0'); }
+const MONTHS = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+const DAYS = ["SUN","MON","TUE","WED","THU","FRI","SAT"];
+function updateClock(){
+  const now = new Date();
+  document.getElementById('cfg-date').textContent =
+    DAYS[now.getDay()] + " " + MONTHS[now.getMonth()] + " " + now.getDate();
+  document.getElementById('cfg-clock').textContent =
+    pad(now.getHours()) + ":" + pad(now.getMinutes());
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+let sessionSeconds = 0;
+function tickSession(){
+  sessionSeconds++;
+  const h = Math.floor(sessionSeconds/3600);
+  const m = Math.floor((sessionSeconds%3600)/60);
+  const s = sessionSeconds%60;
+  document.getElementById('cfg-sessiontimer').textContent = pad(h)+":"+pad(m)+":"+pad(s);
+}
+if (CONFIG.sessionAutoStart) setInterval(tickSession, 1000);
+/* ============================================================
+   NATAL — neve + contagem (Natal -> Ano Novo)
+   ============================================================ */
+function initSnow(){
+  if (!CONFIG.snow) return;
+  const cv = document.getElementById('snow'); if (!cv) return;
+  cv.width = 1920; cv.height = 1080;
+  const ctx = cv.getContext('2d');
+  const N = CONFIG.snowCount || 120, R = CONFIG.snowMaxSize || 3;
+  const F = [];
+  for (let i = 0; i < N; i++) F.push({x:Math.random()*1920, y:Math.random()*1080, r:0.6+Math.random()*(R-0.6), s:0.25+Math.random()*0.9, p:Math.random()*6.28});
+  let last = performance.now();
+  function step(t){
+    const dt = Math.min(50, t - last) / 16.67; last = t;
+    ctx.clearRect(0, 0, 1920, 1080);
+    ctx.fillStyle = CONFIG.snowColor || '#ffffff';
+    for (const f of F){
+      f.y += f.s * (0.6 + f.r / R) * dt;
+      f.p += 0.01 * dt;
+      f.x += Math.sin(f.p) * 0.4 * dt;
+      if (f.y > 1085){ f.y = -5; f.x = Math.random() * 1920; }
+      if (f.x > 1925) f.x = -5; if (f.x < -5) f.x = 1925;
+      ctx.globalAlpha = 0.3 + 0.6 * (f.r / R);
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+function xmasUpdate(){
+  const box = document.getElementById('xmas'), sep = document.getElementById('xmas-sep');
+  if (!CONFIG.xmasCountdown){ box.style.display = 'none'; sep.style.display = 'none'; return; }
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  let label = '', val = '', target = null;
+  if (m === 11 && (d === 25 || d === 26)) { val = CONFIG.xmasMerry; }
+  else if (m === 0 && d <= 6)              { val = CONFIG.nyHappy.replace('{Y}', y); }
+  else if (m === 11 && d >= 27)            { label = CONFIG.nyLabel.replace('{Y}', y + 1); target = new Date(y + 1, 0, 1); }
+  else                                     { label = CONFIG.xmasLabel; target = new Date(y, 11, 25); }
+  if (target){
+    let s = Math.max(0, Math.floor((target - now) / 1000));
+    const D = Math.floor(s / 86400); s %= 86400;
+    const H = Math.floor(s / 3600), M = Math.floor((s % 3600) / 60), S = s % 60;
+    val = D > 0 ? D + 'D ' + pad(H) + 'H ' + pad(M) + 'M' : pad(H) + ':' + pad(M) + ':' + pad(S);
+  }
+  const l = document.getElementById('xmas-l');
+  l.textContent = label; l.style.display = label ? '' : 'none';
+  document.getElementById('xmas-v').textContent = val;
+}
+function initLights(){
+  const L = document.getElementById('lights');
+  if (!L || !L.offsetWidth || L.children.length) return;
+  const cols = ['#ef4444', '#22c55e', '#facc15', '#3b82f6'];
+  const n = Math.floor(L.offsetWidth / 30);
+  for (let i = 0; i < n; i++){
+    const b = document.createElement('span');
+    b.className = 'bulb';
+    b.style.setProperty('--c', cols[i % 4]);
+    b.style.animationDelay = (Math.random() * 2).toFixed(2) + 's';
+    L.appendChild(b);
+  }
+}
+initSnow();
+xmasUpdate(); setInterval(xmasUpdate, 1000);
+initLights();
+</script>
+
+</body>
+</html>
