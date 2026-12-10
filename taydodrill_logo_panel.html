@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<!--
+  TAYDODRILL — PAINEL DE LOGOS
+  No OBS: Docks -> Custom Browser Docks...
+     Nome: Logos
+     URL:  https://godtigas.github.io/obs-overlay/taydodrill_logo_panel.html
+  Clica num logo e ele muda na overlay (taydodrill_overlay_multi / natal_v2_multi).
+  Também funciona aberto no telemóvel ou noutro browser.
+  A lista de logos está em taydodrill_logos.js
+-->
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Logos — TaydoDrill</title>
+<style>
+  :root{--bg:#12151c;--card:#1b2029;--line:rgba(255,255,255,.08);--t:#f1f4f8;--d:rgba(241,244,248,.55);--on:#22c55e}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--t);font-family:'Segoe UI',system-ui,-apple-system,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+  header{position:sticky;top:0;z-index:2;background:var(--bg);padding:12px 12px 10px;border-bottom:1px solid var(--line)}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  h1{margin:0;font-size:12px;letter-spacing:.2em;color:var(--d);font-weight:700}
+  .net{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--d)}
+  .net i{width:8px;height:8px;border-radius:50%;background:#64748b}
+  .net.ok i{background:var(--on);box-shadow:0 0 6px var(--on)}
+  .net.bad i{background:#f59e0b}
+  .now{margin-top:8px;font-size:15px;font-weight:700}
+  .now span{color:var(--on)}
+  #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;padding:12px}
+  button{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:7px;padding:12px 8px 9px;border-radius:12px;
+    background:var(--card);border:1.5px solid var(--line);transition:border-color .15s,transform .08s;position:relative}
+  button:hover{border-color:rgba(255,255,255,.25)}
+  button:active{transform:scale(.97)}
+  button.on{border-color:var(--on);background:rgba(34,197,94,.08)}
+  button.on::after{content:"NO AR";position:absolute;top:6px;right:7px;font-size:8.5px;font-weight:800;letter-spacing:.12em;color:#0b1a10;background:var(--on);padding:2px 5px;border-radius:5px}
+  .thumb{height:34px;width:100%;display:flex;align-items:center;justify-content:center}
+  .thumb img{max-height:34px;max-width:100%;object-fit:contain}
+  .thumb.none{font-size:20px;color:var(--d)}
+  .name{font-size:12px;font-weight:600;color:var(--d)}
+  button.on .name{color:var(--t)}
+  footer{padding:4px 12px 14px;font-size:11px;color:rgba(241,244,248,.35);line-height:1.5}
+  .err{padding:16px;color:#fca5a5;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><h1>LOGO DA MARCA</h1><div class="net" id="net"><i></i><span>a ligar…</span></div></div>
+  <div class="now">No ar: <span id="now">—</span></div>
+</header>
+<div id="grid"></div>
+<footer>Clica num logo para o mudar na overlay. Usa com <b>taydodrill_overlay_multi</b> ou <b>taydodrill_overlay_natal_v2_multi</b>.</footer>
+
+<script src="taydodrill_logos.js"></script>
+<script>
+(function(){
+  const grid = document.getElementById('grid'), now = document.getElementById('now'), net = document.getElementById('net');
+  if (!window.TAYDO){ grid.innerHTML = '<div class="err">Não consegui carregar taydodrill_logos.js</div>'; return; }
+  const btns = {};
+  TAYDO.CFG.logos.forEach(function(l){
+    const b = document.createElement('button');
+    b.innerHTML = (l.src ? '<div class="thumb"><img src="' + l.src + '" alt=""></div>' : '<div class="thumb none">∅</div>') +
+                  '<div class="name">' + l.name + '</div>';
+    b.addEventListener('click', function(){ mark(l.id); TAYDO.publish(l.id); });
+    grid.appendChild(b); btns[l.id] = b;
+  });
+  function mark(id){
+    Object.keys(btns).forEach(k => btns[k].classList.toggle('on', k === id));
+    const l = TAYDO.get(id); now.textContent = l ? l.name : '—';
+  }
+  function setNet(ok){
+    net.className = 'net ' + (ok ? 'ok' : 'bad');
+    net.querySelector('span').textContent = ok ? 'ligado' : 'só local';
+  }
+  TAYDO.subscribe(mark, setNet);
+})();
+</script>
+</body>
+</html>
