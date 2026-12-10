@@ -2,7 +2,8 @@
    TAYDODRILL — CONTROLADOR (sincronização entre o controlador e as overlays)
    Precisa de taydodrill_logos.js carregado ANTES (lista de logos + canal).
    Estado sincronizado (cada chave tem a sua hora de alteração):
-     brand     -> id do logo da marca
+     scene     -> overlay mostrada em taydodrill_overlay_live.html ('original' | 'natal' | 'none')
+     brand    -> id do logo da marca
      wager     -> 'wager' | 'raw'
      timer     -> { run: true/false, base: ms acumulados, at: hora em que arrancou }
      bar       -> true/false  (barra do topo)
@@ -18,7 +19,16 @@ window.TCTL = (function(){
   const LEGACY_BRAND = 'taydodrill_brand';
   const pageStart = Date.now();
 
+  // OVERLAYS que se podem escolher no controlador (usadas por taydodrill_overlay_live.html)
+  const SCENES = [
+    { id: 'original', name: 'Original', icon: '🟢', file: 'taydodrill_overlay_ctrl.html' },
+    { id: 'natal',    name: 'Natal',    icon: '🎄', file: 'taydodrill_overlay_natal_v2_ctrl.html' },
+    { id: 'none',     name: 'Nenhuma',  icon: '⛔', file: '' }
+  ];
+  const getScene = id => SCENES.find(s => s.id === id);
+
   const DEF = {
+    scene: 'original',
     brand: T.CFG.defaultBrand,
     wager: 'raw',
     timer: { run: true, base: 0, at: pageStart },
@@ -38,6 +48,7 @@ window.TCTL = (function(){
   function valid(k, v){
     if (!(k in DEF)) return false;
     if (k === 'brand') return !!T.get(v);
+    if (k === 'scene') return !!getScene(v);
     return true;
   }
   // aplica um valor se for mais recente do que o que temos
@@ -116,6 +127,7 @@ window.TCTL = (function(){
   let started = false;
   return {
     logos: T.CFG.logos, getLogo: T.get,
+    scenes: SCENES, getScene: getScene,
     get: k => state[k],
     set: set,
     on(fn){ listeners.push(fn); Object.keys(state).forEach(k => fn(k, state[k])); if (!started){ started = true; start(); } },

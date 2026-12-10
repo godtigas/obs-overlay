@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<!--
+  TAYDODRILL — OVERLAY "LIVE" (mostra a overlay escolhida no controlador)
+  OBS: Browser Source 1920x1080, "Shutdown source when not visible" DESLIGADO.
+  URL: https://godtigas.github.io/obs-overlay/taydodrill_overlay_live.html
+  Troca de overlay em: taydodrill_controller.html -> secção OVERLAY
+  A lista de overlays está em taydodrill_control.js (SCENES).
+-->
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<title>TaydoDrill — Overlay Live</title>
+<style>
+  html,body{margin:0;padding:0;width:1920px;height:1080px;overflow:hidden;background:transparent}
+  iframe{position:absolute;left:0;top:0;width:1920px;height:1080px;border:0;background:transparent;opacity:0;transition:opacity .6s ease}
+  iframe.show{opacity:1}
+</style>
+</head>
+<body>
+<script src="taydodrill_logos.js"></script>
+<script src="taydodrill_control.js"></script>
+<script>
+(function(){
+  if (!window.TCTL) return;
+  let current = null, currentId = null;
+
+  function show(id){
+    if (id === currentId) return;
+    currentId = id;
+    const s = TCTL.getScene(id) || {};
+    const old = current;
+    if (!s.file){                       // "Nenhuma": esconde tudo
+      if (old){ old.classList.remove('show'); setTimeout(() => old.remove(), 700); }
+      current = null;
+      return;
+    }
+    const f = document.createElement('iframe');
+    f.setAttribute('scrolling', 'no');
+    f.src = s.file;
+    f.onload = () => {
+      if (currentId !== id){ f.remove(); return; }      // entretanto mudou outra vez
+      requestAnimationFrame(() => f.classList.add('show'));
+      if (old){ old.classList.remove('show'); setTimeout(() => old.remove(), 700); }
+    };
+    document.body.appendChild(f);
+    current = f;
+  }
+
+  TCTL.on((k, v) => { if (k === 'scene') show(v); });
+})();
+</script>
+</body>
+</html>
