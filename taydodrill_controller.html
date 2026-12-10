@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<!--
+  TAYDODRILL — CONTROLADOR DAS OVERLAYS
+  No OBS: Docks -> Custom Browser Docks...
+     Nome: Controlador
+     URL:  https://godtigas.github.io/obs-overlay/taydodrill_controller.html
+  Controla: taydodrill_overlay_ctrl.html e taydodrill_overlay_natal_v2_ctrl.html
+  (o logo também controla as overlays *_multi). Funciona também no telemóvel.
+-->
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Controlador — TaydoDrill</title>
+<style>
+  :root{--bg:#0f1218;--card:#171c25;--card2:#1e2430;--line:rgba(255,255,255,.08);--t:#f1f4f8;--d:rgba(241,244,248,.55);
+    --on:#22c55e;--red:#ef4444;--acc:#38bdf8}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--t);font-family:'Segoe UI',system-ui,-apple-system,Arial,sans-serif;-webkit-font-smoothing:antialiased;font-size:14px}
+  header{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 12px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
+  header h1{margin:0;font-size:12px;letter-spacing:.22em;color:var(--d)}
+  .net{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--d)}
+  .net i{width:8px;height:8px;border-radius:50%;background:#64748b}
+  .net.ok i{background:var(--on);box-shadow:0 0 6px var(--on)} .net.bad i{background:#f59e0b}
+  main{padding:10px;display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));align-items:start}
+  section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+  section.wide{grid-column:1/-1}
+  h2{margin:0 0 10px;font-size:11px;letter-spacing:.2em;color:var(--d);font-weight:700;display:flex;justify-content:space-between;align-items:center}
+  h2 b{color:var(--on);letter-spacing:.04em;font-size:12px}
+  button{font:inherit;color:inherit;cursor:pointer;border:1.5px solid var(--line);background:var(--card2);border-radius:10px;padding:10px 12px;font-weight:700;transition:border-color .15s,background .15s,transform .06s}
+  button:hover{border-color:rgba(255,255,255,.25)}
+  button:active{transform:scale(.97)}
+  /* logos */
+  #logos{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:7px}
+  .lg{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px 8px;position:relative}
+  .lg .th{height:30px;width:100%;display:flex;align-items:center;justify-content:center}
+  .lg .th img{max-height:30px;max-width:100%;object-fit:contain}
+  .lg .nm{font-size:11px;font-weight:600;color:var(--d)}
+  .lg.on{border-color:var(--on);background:rgba(34,197,94,.09)} .lg.on .nm{color:var(--t)}
+  .lg.on::after{content:"NO AR";position:absolute;top:5px;right:6px;font-size:8px;font-weight:800;letter-spacing:.1em;color:#08150c;background:var(--on);padding:2px 5px;border-radius:5px}
+  /* wager / raw */
+  .seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .seg button{padding:16px 10px;font-size:16px;letter-spacing:.12em}
+  #w-wager.on{background:rgba(239,68,68,.16);border-color:var(--red);color:#fecaca}
+  #w-raw.on{background:rgba(34,197,94,.14);border-color:var(--on);color:#bbf7d0}
+  /* timer */
+  #tval{font-size:38px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums;letter-spacing:.02em;margin:2px 0 10px}
+  #tval.paused{color:#f59e0b}
+  .row{display:flex;gap:8px}.row > *{flex:1}
+  /* switches */
+  .sw{display:flex;align-items:center;justify-content:space-between;padding:9px 2px;border-bottom:1px solid var(--line)}
+  .sw:last-child{border-bottom:0}
+  .sw span{font-weight:600}
+  .sw small{display:block;color:var(--d);font-weight:400;font-size:11px;margin-top:2px}
+  .tg{width:46px;height:26px;border-radius:999px;background:#334155;position:relative;cursor:pointer;flex-shrink:0;border:0;padding:0;transition:background .2s}
+  .tg::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .2s}
+  .tg.on{background:var(--on)} .tg.on::after{transform:translateX(20px)}
+  /* aviso */
+  #ntext{width:100%;font:inherit;font-size:15px;padding:11px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--card2);color:var(--t);outline:none;margin-bottom:8px}
+  #ntext:focus{border-color:var(--acc)}
+  .presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+  .presets button{padding:6px 10px;font-size:12px;font-weight:600;border-radius:999px}
+  #nshow.on{background:rgba(56,189,248,.16);border-color:var(--acc)}
+  .nstate{font-size:11px;color:var(--d);margin-top:8px}
+  .nstate b{color:var(--acc)}
+  footer{padding:2px 14px 14px;font-size:11px;color:rgba(241,244,248,.35);line-height:1.5}
+</style>
+</head>
+<body>
+<header><h1>CONTROLADOR · OSCOLDERST</h1><div class="net" id="net"><i></i><span>a ligar…</span></div></header>
+<main>
+  <section class="wide">
+    <h2>LOGO DA MARCA <b id="brand-now">—</b></h2>
+    <div id="logos"></div>
+  </section>
+
+  <section>
+    <h2>MODO</h2>
+    <div class="seg"><button id="w-wager">WAGER</button><button id="w-raw">RAW</button></div>
+  </section>
+
+  <section>
+    <h2>TIMER DA SESSÃO <b id="tstate">—</b></h2>
+    <div id="tval">00:00:00</div>
+    <div class="row"><button id="t-play">▶ Iniciar</button><button id="t-pause">⏸ Pausar</button><button id="t-reset">↺ Zerar</button></div>
+  </section>
+
+  <section>
+    <h2>MOSTRAR</h2>
+    <div class="sw"><span>Barra do topo<small>esconde/mostra a barra inteira</small></span><button class="tg" data-k="bar"></button></div>
+    <div class="sw"><span>Cotações crypto</span><button class="tg" data-k="ticker"></button></div>
+    <div class="sw"><span>Contagem de Natal<small>só na overlay de Natal</small></span><button class="tg" data-k="countdown"></button></div>
+  </section>
+
+  <section>
+    <h2>AVISO NO ECRÃ</h2>
+    <input id="ntext" maxlength="80" placeholder="Escreve um aviso… (Enter para mostrar)">
+    <div class="presets" id="presets"></div>
+    <div class="row"><button id="nshow">Mostrar</button><button id="nhide">Esconder</button></div>
+    <div class="nstate" id="nstate">Nada no ecrã.</div>
+  </section>
+</main>
+<footer>Usa com <b>taydodrill_overlay_ctrl</b> ou <b>taydodrill_overlay_natal_v2_ctrl</b>. Dica: carrega em <b>↺ Zerar</b> no início de cada stream.</footer>
+
+<script src="taydodrill_logos.js"></script>
+<script src="taydodrill_control.js"></script>
+<script>
+(function(){
+  const C = window.TCTL, $ = id => document.getElementById(id);
+  if (!C){ document.querySelector('main').innerHTML = '<section class="wide">Não consegui carregar os ficheiros de controlo.</section>'; return; }
+
+  // logos
+  const lb = {};
+  C.logos.forEach(l => {
+    const b = document.createElement('button'); b.className = 'lg';
+    b.innerHTML = (l.src ? '<div class="th"><img src="' + l.src + '" alt=""></div>' : '<div class="th" style="font-size:18px;color:var(--d)">∅</div>') + '<div class="nm">' + l.name + '</div>';
+    b.onclick = () => C.set('brand', l.id);
+    $('logos').appendChild(b); lb[l.id] = b;
+  });
+
+  // modo
+  $('w-wager').onclick = () => C.set('wager', 'wager');
+  $('w-raw').onclick = () => C.set('wager', 'raw');
+
+  // timer
+  $('t-play').onclick = () => C.timer.play();
+  $('t-pause').onclick = () => C.timer.pause();
+  let armT = null;
+  $('t-reset').onclick = () => {
+    const b = $('t-reset');
+    if (b.dataset.armed){ clearTimeout(armT); delete b.dataset.armed; b.textContent = '↺ Zerar'; b.style.borderColor = ''; C.timer.reset(); return; }
+    b.dataset.armed = '1'; b.textContent = 'Confirmar?'; b.style.borderColor = '#f59e0b';
+    armT = setTimeout(() => { delete b.dataset.armed; b.textContent = '↺ Zerar'; b.style.borderColor = ''; }, 3000);
+  };
+  setInterval(() => { $('tval').textContent = C.fmt(C.elapsed()); }, 250);
+
+  // switches
+  document.querySelectorAll('.tg').forEach(t => t.onclick = () => C.set(t.dataset.k, !C.get(t.dataset.k)));
+
+  // aviso
+  ['VOLTO JÁ', 'BONUS HUNT', 'BONUS OPENING', 'GIVEAWAY — escreve !join', 'SEGUE O CANAL ❤'].forEach(p => {
+    const b = document.createElement('button'); b.textContent = p;
+    b.onclick = () => { $('ntext').value = p; C.set('notice', { on: true, text: p }); };
+    $('presets').appendChild(b);
+  });
+  const showNotice = () => { const t = $('ntext').value.trim(); if (t) C.set('notice', { on: true, text: t }); };
+  $('nshow').onclick = showNotice;
+  $('ntext').addEventListener('keydown', e => { if (e.key === 'Enter') showNotice(); });
+  $('nhide').onclick = () => C.set('notice', { on: false, text: (C.get('notice') || {}).text || '' });
+
+  // ligação
+  C.onNet(ok => { $('net').className = 'net ' + (ok ? 'ok' : 'bad'); $('net').querySelector('span').textContent = ok ? 'ligado' : 'só local'; });
+
+  // refletir o estado
+  C.on((k, v) => {
+    if (k === 'brand'){ Object.keys(lb).forEach(id => lb[id].classList.toggle('on', id === v)); const l = C.getLogo(v); $('brand-now').textContent = l ? l.name : '—'; }
+    if (k === 'wager'){ $('w-wager').classList.toggle('on', v === 'wager'); $('w-raw').classList.toggle('on', v !== 'wager'); }
+    if (k === 'timer'){ $('tstate').textContent = v.run ? 'A CONTAR' : 'PAUSADO'; $('tstate').style.color = v.run ? 'var(--on)' : '#f59e0b'; $('tval').classList.toggle('paused', !v.run); }
+    if (k === 'bar' || k === 'ticker' || k === 'countdown'){ const t = document.querySelector('.tg[data-k="' + k + '"]'); if (t) t.classList.toggle('on', !!v); }
+    if (k === 'notice'){
+      const on = !!(v && v.on && v.text);
+      $('nshow').classList.toggle('on', on);
+      $('nstate').innerHTML = on ? 'No ecrã: <b>' + v.text.replace(/</g, '&lt;') + '</b>' : 'Nada no ecrã.';
+      if (on && document.activeElement !== $('ntext')) $('ntext').value = v.text;
+    }
+  });
+})();
+</script>
+</body>
+</html>
