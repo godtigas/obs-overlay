@@ -78,7 +78,12 @@
 </header>
 <div id="obsbox" style="display:none;margin:10px;padding:12px;border-radius:12px;background:#2a1d0b;border:1px solid #f59e0b;font-size:13px;line-height:1.5">
   <b>Ligação ao OBS</b> — <span id="obsmsg"></span>
-  <div style="display:flex;gap:8px;margin-top:8px"><input id="obspw" type="password" placeholder="Password do OBS WebSocket" style="flex:1;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:#141821;color:#fff"><button id="obssave">Guardar</button></div>
+  <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+    <input id="obspw" type="password" placeholder="Password do OBS WebSocket (vazio se não tiver)" style="flex:1;min-width:200px;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:#141821;color:#fff">
+    <input id="obsport" inputmode="numeric" placeholder="Porta" value="4455" style="width:80px;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:#141821;color:#fff">
+    <button id="obssave">Ligar</button>
+  </div>
+  <div id="obsresult" style="margin-top:8px;font-weight:700"></div>
 </div>
 <main>
   <section class="wide">
@@ -120,7 +125,7 @@
 <footer>No OBS usa <b>taydodrill_overlay_live</b> (mostra a overlay escolhida acima). Também funciona com <b>taydodrill_overlay_ctrl</b> e <b>taydodrill_overlay_natal_v2_ctrl</b> diretamente. Dica: carrega em <b>↺ Zerar</b> no início de cada stream.</footer>
 
 <script src="taydodrill_logos.js?v=2"></script>
-<script src="taydodrill_control.js?v=2"></script>
+<script src="taydodrill_control.js?v=3"></script>
 <script>
 (function(){
   const C = window.TCTL, $ = id => document.getElementById(id);
@@ -176,21 +181,35 @@
 
   // ligações
   C.onNet(ok => { $('net').className = 'net ' + (ok ? 'ok' : 'bad'); $('net').querySelector('span').textContent = 'Internet: ' + (ok ? 'ligada' : 'sem ligação'); });
-  if (C.onObs) C.onObs(s => {
+  // ligação ao OBS
+  const OBSTXT = {
+    ok: ['OBS: ligado', 'Ligado ao OBS ✔'],
+    off: ['OBS: desligado', ''],
+    password: ['OBS: falta password', 'O OBS pede password: escreve-a acima e carrega em Ligar.'],
+    wrongpw: ['OBS: password errada', '✖ Password errada. Copia-a outra vez em OBS → Tools → WebSocket Server Settings → Show Connect Info.'],
+    connecting: ['OBS: a ligar…', 'A ligar ao OBS…']
+  };
+  let tried = false;
+  if (C.onObs) C.onObs((s, info) => {
+    const t = OBSTXT[s] || OBSTXT.off;
     $('obs').className = 'net ' + (s === 'ok' ? 'ok' : 'bad');
-    $('obs').querySelector('span').textContent = 'OBS: ' + (s === 'ok' ? 'ligado' : s === 'password' ? 'falta password' : 'desligado');
-    const box = $('obsbox');
-    if (s === 'password'){ box.style.display = ''; $('obsmsg').textContent = 'o WebSocket do OBS pede password. Escreve-a aqui (OBS → Ferramentas → WebSocket Server Settings → Show Connect Info).'; }
-    else if (s === 'ok') box.style.display = 'none';
-  });
-  $('obssave').onclick = () => { if (C.obsPassword) C.obsPassword($('obspw').value.trim()); };
-  setTimeout(() => {   // se ao fim de 6 s ainda não ligou ao OBS, explica como ativar
-    const st = $('obs').querySelector('span').textContent;
-    if (st.indexOf('desligado') >= 0 || st.indexOf('a ligar') >= 0){
-      $('obsbox').style.display = '';
-      $('obsmsg').textContent = 'ativa em OBS → Ferramentas → WebSocket Server Settings → "Enable WebSocket server". Se tiver "Enable Authentication" ligado, escreve a password abaixo.';
+    $('obs').querySelector('span').textContent = t[0];
+    const box = $('obsbox'), res = $('obsresult');
+    const port = ((info && info.url) || '').split(':').pop();
+    if (s === 'ok'){ res.style.color = '#86efac'; res.textContent = t[1]; setTimeout(() => { if ($('obs').className.indexOf('ok') > 0) box.style.display = 'none'; }, 2500); return; }
+    if (s === 'connecting'){ res.style.color = '#fde68a'; res.textContent = t[1]; return; }
+    box.style.display = '';
+    if (s === 'password'){ $('obsmsg').textContent = 'o WebSocket do OBS pede password.'; res.style.color = '#fde68a'; res.textContent = tried ? t[1] : ''; }
+    else if (s === 'wrongpw'){ $('obsmsg').textContent = 'a password não foi aceite.'; res.style.color = '#fca5a5'; res.textContent = t[1]; }
+    else if (s === 'off'){
+      $('obsmsg').textContent = 'ativa em OBS → Tools/Ferramentas → WebSocket Server Settings → "Enable WebSocket server" → Apply.';
+      res.style.color = '#fca5a5';
+      res.textContent = tried ? '✖ O OBS não responde na porta ' + port + '. Confirma: 1) o OBS está aberto; 2) "Enable WebSocket server" está marcado e carregaste em Apply; 3) a "Server Port" é ' + port + ' (se for outra, escreve-a acima).' : '';
     }
-  }, 6000);
+  });
+  $('obssave').onclick = () => { tried = true; if (C.obsPassword) C.obsPassword($('obspw').value.trim(), $('obsport').value.trim() || '4455'); };
+  try { if (C.obsUrl) $('obsport').value = C.obsUrl().split(':').pop(); } catch (e) {}
+  setTimeout(() => { if ($('obs').className.indexOf('ok') < 0) $('obsbox').style.display = ''; }, 6000);
 
   // refletir o estado
   C.on((k, v) => {

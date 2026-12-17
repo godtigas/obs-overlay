@@ -91,11 +91,12 @@ window.TCTL = (function(){
 
   /* ---------------- 1) OBS WebSocket ---------------- */
   const OBS = {
-    url: Q.get('obsws') || 'ws://127.0.0.1:4455',
+    url: Q.get('obsws') || (rd('taydodrill_obsurl') || 'ws://127.0.0.1:4455'),
     pw: Q.get('obspw') || (rd('taydodrill_obspw') || ''),
-    ws: null, ready: false, delay: 1000, status: 'off', timer: null
+    ws: null, ready: false, delay: 1000, status: 'off', timer: null, sentAuth: false, lastCode: 0
   };
-  const obsStatus = s => { OBS.status = s; obsListeners.forEach(f => { try { f(s); } catch (e) {} }); };
+  // estados: 'ok' | 'off' (OBS não responde) | 'password' (pede password) | 'wrongpw' (password errada)
+  const obsStatus = s => { OBS.status = s; obsListeners.forEach(f => { try { f(s, { url: OBS.url, code: OBS.lastCode }); } catch (e) {} }); };
   async function sha256b64(s){
     const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
     return btoa(String.fromCharCode.apply(null, new Uint8Array(b)));
@@ -115,7 +116,7 @@ window.TCTL = (function(){
   function obsConnect(){
     let ws;
     try { ws = new WebSocket(OBS.url, 'obswebsocket.json'); } catch (e) { obsStatus('off'); return obsRetry(); }
-    OBS.ws = ws;
+    OBS.ws = ws; OBS.sentAuth = false;
     ws.onmessage = async ev => {
       let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
       if (m.op === 0){                                   // Hello
@@ -124,6 +125,7 @@ window.TCTL = (function(){
           if (!OBS.pw){ obsStatus('password'); try { ws.close(); } catch (e) {} return; }
           const secret = await sha256b64(OBS.pw + m.d.authentication.salt);
           d.authentication = await sha256b64(secret + m.d.authentication.challenge);
+          OBS.sentAuth = true;
         }
         ws.send(JSON.stringify({ op: 1, d: d }));
       } else if (m.op === 2){                            // Identified
@@ -138,18 +140,21 @@ window.TCTL = (function(){
       }
     };
     ws.onclose = ev => {
-      OBS.ready = false;
-      if (ev && ev.code === 4009) obsStatus('password');  // password errada
-      else if (OBS.status !== 'password') obsStatus('off');
+      if (ws !== OBS.ws) return;                          // ligação antiga
+      OBS.ready = false; OBS.lastCode = ev ? ev.code : 0;
+      if (ev && ev.code === 4009) obsStatus(OBS.sentAuth ? 'wrongpw' : 'password');
+      else if (OBS.status !== 'password' && OBS.status !== 'wrongpw') obsStatus('off');
       obsRetry();
     };
     ws.onerror = () => {};
   }
-  function setObsPassword(pw){
+  function setObsPassword(pw, port){
     OBS.pw = pw || ''; wr('taydodrill_obspw', OBS.pw);
-    OBS.delay = 500; obsStatus('off');
-    try { OBS.ws && OBS.ws.close(); } catch (e) {}
-    obsRetry();
+    if (port){ OBS.url = 'ws://127.0.0.1:' + String(port).replace(/\D/g, ''); wr('taydodrill_obsurl', OBS.url); }
+    const old = OBS.ws; OBS.ws = null;
+    try { old && old.close(); } catch (e) {}
+    OBS.ready = false; OBS.delay = 1000; OBS.status = 'connecting'; obsStatus('connecting');
+    clearTimeout(OBS.timer); obsConnect();
   }
 
   /* ---------------- 3) ntfy.sh (internet) ---------------- */
@@ -228,7 +233,8 @@ window.TCTL = (function(){
     set: set,
     on(fn){ listeners.push(fn); Object.keys(state).forEach(k => { try { fn(k, state[k]); } catch (e) {} }); if (!started){ started = true; start(); } },
     onNet(fn){ netListeners.push(fn); },
-    onObs(fn){ obsListeners.push(fn); fn(OBS.status); },
+    onObs(fn){ obsListeners.push(fn); fn(OBS.status, { url: OBS.url, code: OBS.lastCode }); },
+    obsUrl: () => OBS.url,
     obsPassword: setObsPassword,
     hasObsPassword: () => !!OBS.pw,
     timer: timer, elapsed: elapsed, fmt: fmt
