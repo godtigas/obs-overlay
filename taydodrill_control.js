@@ -1,9 +1,20 @@
 /* ============================================================
    TAYDODRILL — CONTROLADOR (sincronização entre o controlador e as overlays)
    Precisa de taydodrill_logos.js carregado ANTES (lista de logos + canal).
+
+   CANAIS (usa os que estiverem disponíveis, ao mesmo tempo):
+     1) OBS WebSocket (principal, local, sem limites)
+        OBS -> Ferramentas/Tools -> WebSocket Server Settings -> "Enable WebSocket server"
+        Sem password: desliga "Enable Authentication".
+        Com password: acrescenta ?obspw=APASSWORD ao link (overlay e controlador),
+        ou escreve-a no controlador (fica guardada no dock).
+        Outra porta/PC: ?obsws=ws://127.0.0.1:4455
+     2) Memória do browser (mesmo browser / mesmas fontes do OBS)
+     3) ntfy.sh (internet, para o telemóvel) — reserva, com espera crescente entre tentativas
+
    Estado sincronizado (cada chave tem a sua hora de alteração):
      scene     -> overlay mostrada em taydodrill_overlay_live.html ('original' | 'natal' | 'none')
-     brand    -> id do logo da marca
+     brand     -> id do logo da marca
      wager     -> 'wager' | 'raw'
      timer     -> { run: true/false, base: ms acumulados, at: hora em que arrancou }
      bar       -> true/false  (barra do topo)
@@ -12,12 +23,16 @@
      notice    -> { on: true/false, text: '...' }  (aviso no ecrã)
    ============================================================ */
 window.TCTL = (function(){
+  // Dentro da overlay "live" (iframe): usa o controlo da página de fora (1 só ligação)
+  try { if (window.parent !== window && window.parent.TCTL) return window.parent.TCTL; } catch (e) {}
+
   const T = window.TAYDO;
   if (!T) { console.error('taydodrill_logos.js em falta'); return null; }
   const TOPIC = T.CFG.topic;
   const PFX = 'taydodrill_ctl_';
   const LEGACY_BRAND = 'taydodrill_brand';
   const pageStart = Date.now();
+  const Q = new URLSearchParams(location.search);
 
   // OVERLAYS que se podem escolher no controlador (usadas por taydodrill_overlay_live.html)
   const SCENES = [
@@ -40,7 +55,7 @@ window.TCTL = (function(){
   const state = {}, stamp = {};
   Object.keys(DEF).forEach(k => { state[k] = DEF[k]; stamp[k] = 0; });
 
-  const listeners = [], netListeners = [];
+  const listeners = [], netListeners = [], obsListeners = [];
   const rd = key => { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } };
   const wr = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} };
   let bc = null; try { bc = new BroadcastChannel('taydodrill_ctl'); } catch (e) {}
@@ -57,7 +72,9 @@ window.TCTL = (function(){
     state[k] = v; stamp[k] = t;
     wr(PFX + k, { v: v, t: t });
     if (k === 'brand') wr(LEGACY_BRAND, { id: v, t: t });
-    listeners.forEach(fn => { try { fn(k, v); } catch (e) { console.error(e); } });
+    for (let i = listeners.length - 1; i >= 0; i--){
+      try { listeners[i](k, v); } catch (e) { listeners.splice(i, 1); }   // overlay que já saiu
+    }
     return true;
   }
   // mensagem recebida (formato novo {k,v,t} ou antigo do painel de logos {id,t})
@@ -66,17 +83,111 @@ window.TCTL = (function(){
     if (m.id && typeof m.t === 'number') return apply('brand', m.id, m.t);
     if (m.k) return apply(m.k, m.v, m.t);
   }
+  const allMsgs = () => Object.keys(DEF).filter(k => stamp[k] > 0).map(k => ({ k: k, v: state[k], t: stamp[k] }));
 
   // estado guardado neste browser
   Object.keys(DEF).forEach(k => { const s = rd(PFX + k); if (s) apply(k, s.v, s.t); });
   const lb = rd(LEGACY_BRAND); if (lb) take(lb);
 
+  /* ---------------- 1) OBS WebSocket ---------------- */
+  const OBS = {
+    url: Q.get('obsws') || 'ws://127.0.0.1:4455',
+    pw: Q.get('obspw') || (rd('taydodrill_obspw') || ''),
+    ws: null, ready: false, delay: 1000, status: 'off', timer: null
+  };
+  const obsStatus = s => { OBS.status = s; obsListeners.forEach(f => { try { f(s); } catch (e) {} }); };
+  async function sha256b64(s){
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+    return btoa(String.fromCharCode.apply(null, new Uint8Array(b)));
+  }
+  function obsSend(payload){
+    if (!OBS.ready) return;
+    try {
+      OBS.ws.send(JSON.stringify({ op: 6, d: { requestType: 'BroadcastCustomEvent', requestId: 't' + Date.now() + Math.random(),
+        requestData: { eventData: { taydo: payload } } } }));
+    } catch (e) {}
+  }
+  function obsRetry(){
+    clearTimeout(OBS.timer);
+    OBS.timer = setTimeout(obsConnect, OBS.delay);
+    OBS.delay = Math.min(OBS.delay * 2, 15000);
+  }
+  function obsConnect(){
+    let ws;
+    try { ws = new WebSocket(OBS.url, 'obswebsocket.json'); } catch (e) { obsStatus('off'); return obsRetry(); }
+    OBS.ws = ws;
+    ws.onmessage = async ev => {
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.op === 0){                                   // Hello
+        const d = { rpcVersion: 1, eventSubscriptions: 1 };   // 1 = General (inclui CustomEvent)
+        if (m.d && m.d.authentication){
+          if (!OBS.pw){ obsStatus('password'); try { ws.close(); } catch (e) {} return; }
+          const secret = await sha256b64(OBS.pw + m.d.authentication.salt);
+          d.authentication = await sha256b64(secret + m.d.authentication.challenge);
+        }
+        ws.send(JSON.stringify({ op: 1, d: d }));
+      } else if (m.op === 2){                            // Identified
+        OBS.ready = true; OBS.delay = 1000; obsStatus('ok');
+        obsSend({ hello: true });                        // pede o estado atual aos outros
+        const all = allMsgs(); if (all.length) obsSend({ state: all });
+      } else if (m.op === 5 && m.d && m.d.eventType === 'CustomEvent'){
+        const p = m.d.eventData && m.d.eventData.taydo; if (!p) return;
+        if (p.msg) take(p.msg);
+        if (p.state) p.state.forEach(take);
+        if (p.hello){ const all = allMsgs(); if (all.length) obsSend({ state: all }); }
+      }
+    };
+    ws.onclose = ev => {
+      OBS.ready = false;
+      if (ev && ev.code === 4009) obsStatus('password');  // password errada
+      else if (OBS.status !== 'password') obsStatus('off');
+      obsRetry();
+    };
+    ws.onerror = () => {};
+  }
+  function setObsPassword(pw){
+    OBS.pw = pw || ''; wr('taydodrill_obspw', OBS.pw);
+    OBS.delay = 500; obsStatus('off');
+    try { OBS.ws && OBS.ws.close(); } catch (e) {}
+    obsRetry();
+  }
+
+  /* ---------------- 3) ntfy.sh (internet) ---------------- */
+  let ntfyFail = 0, ntfyPause = 0;
+  function ntfyPublish(msg){
+    if (Date.now() < ntfyPause) return;
+    fetch('https://ntfy.sh/' + TOPIC, { method: 'POST', body: JSON.stringify(msg) })
+      .then(r => { if (r.ok) ntfyFail = 0; else throw 0; })
+      .catch(() => { ntfyFail++; if (ntfyFail >= 3) ntfyPause = Date.now() + 5 * 60000; });   // pára 5 min se falhar
+  }
+  function ntfySubscribe(){
+    let delay = 3000;
+    (function connect(){
+      let es;
+      try { es = new EventSource('https://ntfy.sh/' + TOPIC + '/sse'); } catch (e) { netListeners.forEach(f => f(false)); return; }
+      es.onopen = () => { delay = 3000; netListeners.forEach(f => f(true)); };
+      es.onmessage = e => { try { const m = JSON.parse(e.data); if (m.event === 'message') take(JSON.parse(m.message)); } catch (err) {} };
+      es.onerror = () => {
+        netListeners.forEach(f => f(false));
+        es.close();                                         // sem tentativas em rajada
+        setTimeout(connect, delay); delay = Math.min(delay * 2, 5 * 60000);
+      };
+    })();
+    // últimas alterações guardadas no canal (para quando a página abre)
+    fetch('https://ntfy.sh/' + TOPIC + '/json?poll=1&since=12h')
+      .then(r => r.text())
+      .then(txt => txt.trim().split('\n').forEach(l => { try { const m = JSON.parse(l); if (m.event === 'message') take(JSON.parse(m.message)); } catch (e) {} }))
+      .catch(() => {});
+  }
+
+  /* ---------------- enviar / arrancar ---------------- */
   function set(k, v){
     const t = Math.max(Date.now(), stamp[k] + 1);
     if (!apply(k, v, t)) return;
     const msg = (k === 'brand') ? { id: v, t: t } : { k: k, v: v, t: t };
     if (bc) bc.postMessage(msg);
-    fetch('https://ntfy.sh/' + TOPIC, { method: 'POST', body: JSON.stringify(msg) }).catch(() => {});
+    obsSend({ msg: msg });
+    ntfyPublish(msg);
   }
 
   function start(){
@@ -90,23 +201,8 @@ window.TCTL = (function(){
       Object.keys(DEF).forEach(k => { const s = rd(PFX + k); if (s) apply(k, s.v, s.t); });
       const b = rd(LEGACY_BRAND); if (b) take(b);
     }, 1000);
-
-    // últimas alterações guardadas no canal (para quando a overlay recarrega)
-    fetch('https://ntfy.sh/' + TOPIC + '/json?poll=1&since=all')
-      .then(r => r.text())
-      .then(txt => {
-        txt.trim().split('\n').forEach(l => {
-          try { const m = JSON.parse(l); if (m.event === 'message') take(JSON.parse(m.message)); } catch (e) {}
-        });
-      }).catch(() => {});
-
-    // alterações em tempo real
-    try {
-      const es = new EventSource('https://ntfy.sh/' + TOPIC + '/sse');
-      es.onopen = () => netListeners.forEach(f => f(true));
-      es.onerror = () => netListeners.forEach(f => f(false));
-      es.onmessage = e => { try { const m = JSON.parse(e.data); if (m.event === 'message') take(JSON.parse(m.message)); } catch (err) {} };
-    } catch (e) { netListeners.forEach(f => f(false)); }
+    obsConnect();
+    ntfySubscribe();
   }
 
   // tempo do timer em ms
@@ -130,8 +226,11 @@ window.TCTL = (function(){
     scenes: SCENES, getScene: getScene,
     get: k => state[k],
     set: set,
-    on(fn){ listeners.push(fn); Object.keys(state).forEach(k => fn(k, state[k])); if (!started){ started = true; start(); } },
+    on(fn){ listeners.push(fn); Object.keys(state).forEach(k => { try { fn(k, state[k]); } catch (e) {} }); if (!started){ started = true; start(); } },
     onNet(fn){ netListeners.push(fn); },
+    onObs(fn){ obsListeners.push(fn); fn(OBS.status); },
+    obsPassword: setObsPassword,
+    hasObsPassword: () => !!OBS.pw,
     timer: timer, elapsed: elapsed, fmt: fmt
   };
 })();

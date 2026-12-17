@@ -73,7 +73,13 @@
 </style>
 </head>
 <body>
-<header><h1>CONTROLADOR · OSCOLDERST</h1><div class="net" id="net"><i></i><span>a ligar…</span></div></header>
+<header><h1>CONTROLADOR · OSCOLDERST</h1>
+  <div style="display:flex;gap:14px"><div class="net" id="obs"><i></i><span>OBS: a ligar…</span></div><div class="net" id="net"><i></i><span>Internet: a ligar…</span></div></div>
+</header>
+<div id="obsbox" style="display:none;margin:10px;padding:12px;border-radius:12px;background:#2a1d0b;border:1px solid #f59e0b;font-size:13px;line-height:1.5">
+  <b>Ligação ao OBS</b> — <span id="obsmsg"></span>
+  <div style="display:flex;gap:8px;margin-top:8px"><input id="obspw" type="password" placeholder="Password do OBS WebSocket" style="flex:1;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:#141821;color:#fff"><button id="obssave">Guardar</button></div>
+</div>
 <main>
   <section class="wide">
     <h2>OVERLAY <b id="scene-now">—</b></h2>
@@ -168,8 +174,23 @@
   $('ntext').addEventListener('keydown', e => { if (e.key === 'Enter') showNotice(); });
   $('nhide').onclick = () => C.set('notice', { on: false, text: (C.get('notice') || {}).text || '' });
 
-  // ligação
-  C.onNet(ok => { $('net').className = 'net ' + (ok ? 'ok' : 'bad'); $('net').querySelector('span').textContent = ok ? 'ligado' : 'só local'; });
+  // ligações
+  C.onNet(ok => { $('net').className = 'net ' + (ok ? 'ok' : 'bad'); $('net').querySelector('span').textContent = 'Internet: ' + (ok ? 'ligada' : 'sem ligação'); });
+  C.onObs(s => {
+    $('obs').className = 'net ' + (s === 'ok' ? 'ok' : 'bad');
+    $('obs').querySelector('span').textContent = 'OBS: ' + (s === 'ok' ? 'ligado' : s === 'password' ? 'falta password' : 'desligado');
+    const box = $('obsbox');
+    if (s === 'password'){ box.style.display = ''; $('obsmsg').textContent = 'o WebSocket do OBS pede password. Escreve-a aqui (OBS → Ferramentas → WebSocket Server Settings → Show Connect Info).'; }
+    else if (s === 'ok') box.style.display = 'none';
+  });
+  $('obssave').onclick = () => C.obsPassword($('obspw').value.trim());
+  setTimeout(() => {   // se ao fim de 6 s ainda não ligou ao OBS, explica como ativar
+    const st = $('obs').querySelector('span').textContent;
+    if (st.indexOf('desligado') >= 0 || st.indexOf('a ligar') >= 0){
+      $('obsbox').style.display = '';
+      $('obsmsg').textContent = 'ativa em OBS → Ferramentas → WebSocket Server Settings → "Enable WebSocket server". Se tiver "Enable Authentication" ligado, escreve a password abaixo.';
+    }
+  }, 6000);
 
   // refletir o estado
   C.on((k, v) => {
