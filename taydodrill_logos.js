@@ -15,6 +15,7 @@ window.TAYDO = (function(){
     logos: [
       {id:'none', name:'Sem logo', src:'', h:0, y:0},
       {id:'palmslots', name:'PalmSlots', src:'taydodrill_logo_palmslots.png', h:54, y:-6},
+      {id:'ginjinha', name:'Ginjinha', src:'taydodrill_logo_ginjinha.png', h:58, y:-1},
       {id:'spartibet', name:'SpartiBet', src:'logo-light-CF2UwOSX.png', h:40, y:0},
       {id:'22bet', name:'22bet', src:'taydodrill_logo_22bet.png', h:46, y:0},
       {id:'coldbet', name:'ColdBet', src:'taydodrill_logo_coldbet.png', h:50, y:0},
