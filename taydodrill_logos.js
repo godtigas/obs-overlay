@@ -17,19 +17,11 @@ window.TAYDO = (function(){
       {id:'palmslots', name:'PalmSlots', src:'taydodrill_logo_palmslots.png', h:54, y:-6},
       {id:'ginjinha', name:'Ginjinha', src:'taydodrill_logo_ginjinha.png', h:58, y:-1},
       {id:'spartibet', name:'SpartiBet', src:'logo-light-CF2UwOSX.png', h:40, y:0},
-      {id:'22bet', name:'22bet', src:'taydodrill_logo_22bet.png', h:46, y:0},
       {id:'coldbet', name:'ColdBet', src:'taydodrill_logo_coldbet.png', h:50, y:0},
       {id:'leon', name:'Leon', src:'taydodrill_logo_leon.png', h:44, y:-4},
       {id:'granawin', name:'GranaWin', src:'taydodrill_logo_granawin.png', h:48, y:0},
       {id:'spinko', name:'Spinko', src:'taydodrill_logo_new.png', h:40, y:0},
-      {id:'better', name:'Better', src:'taydodrill_logo_better.png', h:50, y:0},
-      {id:'cbbet', name:'CB Bet', src:'taydodrill_logo_cbbet.png', h:50, y:0},
-      {id:'db', name:'DBbet', src:'taydodrill_logo_db.png', h:40, y:0},
-      {id:'aetheria', name:'Aetheria', src:'taydodrill_logo_aetheria.png', h:40, y:0},
       {id:'pubs', name:'Pubs', src:'taydodrill_logo_pubs.png', h:46, y:0},
-      {id:'jackquornex', name:'Jackquornex', src:'taydodrill_logo_jackquornex3.png', h:40, y:0},
-      {id:'bettilt', name:'Bettilt', src:'bettilt_logo_small.png', h:56, y:0},
-      {id:'azurslot', name:'AzurSlot', src:'logo_azurslot.svg', h:38, y:0}
     ]
   };
 
